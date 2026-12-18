@@ -1,0 +1,22 @@
+{
+  "name": "opencode-device-bridge-mcp",
+  "version": "1.0.0",
+  "description": "MCP server that bridges two OpenCode instances over the HTTP API: send prompts, read replies, list sessions.",
+  "type": "module",
+  "main": "server.mjs",
+  "bin": {
+    "opencode-device-bridge": "server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": ["opencode", "mcp", "bridge", "remote", "agent"],
+  "license": "MIT"
+}

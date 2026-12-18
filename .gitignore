@@ -1,0 +1,5 @@
+node_modules/
+oc-connect.config.json
+*.log
+*.bak
+Microsoft/

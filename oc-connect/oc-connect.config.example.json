@@ -1,0 +1,21 @@
+{
+  "opencodeConfigPath": "%USERPROFILE%\\.config\\opencode\\opencode.json",
+  "modes": {
+    "lan": "http://192.168.1.10:28894",
+    "private": "http://26.0.0.10:28894",
+    "hamachi": "http://25.0.0.10:28894",
+    "open": "https://your-route.opentunnel.xyz"
+  },
+  "rdp": {
+    "lan": "192.168.1.10",
+    "private": "26.0.0.10",
+    "hamachi": "25.0.0.10"
+  },
+  "allowedRemoteAddresses": ["192.168.1.0/24", "26.0.0.0/8", "25.0.0.0/8"],
+  "vpnRemoteAddresses": ["26.0.0.0/8", "25.0.0.0/8"],
+  "firewall": {
+    "apiRuleName": "OpenCode API 28894",
+    "rdpRuleName": "RDP-TCP-3389-in",
+    "rdpGroup": "@FirewallAPI.dll,-28752"
+  }
+}
