@@ -1,4 +1,5 @@
-﻿<#
+﻿#Requires -Version 5.1
+<#
 .SYNOPSIS
   OC-Connect - переключатель канала связи между двумя устройствами с OpenCode.
 
@@ -46,7 +47,20 @@ foreach ($p in $cfg.modes.PSObject.Properties) { $Peer[$p.Name] = [string]$p.Val
 $Rdp = [ordered]@{}
 if ($cfg.rdp) { foreach ($p in $cfg.rdp.PSObject.Properties) { $Rdp[$p.Name] = [string]$p.Value } }
 $AllowedRanges = ($cfg.allowedRemoteAddresses -join ',')
-$VpnRanges = if ($cfg.vpnRemoteAddresses) { ($cfg.vpnRemoteAddresses -join ',') } else { $AllowedRanges }
+$VpnRanges = if ($cfg.vpnRemoteAddresses) { ($cfg.vpnRemoteAddresses -join ',') } else { '' }
+
+# защита от конфига, открывающего firewall всему миру
+foreach ($range in (($AllowedRanges -split ',') + ($VpnRanges -split ','))) {
+  $rg = "$range".Trim()
+  if (-not $rg) { continue }
+  if ($rg -in @('*', 'Any', 'LocalSubnet')) { throw "Небезопасный диапазон в конфиге: $rg" }
+  if ($rg -match '^[^/]+/(\d+)$') {
+    $pfx = [int]$Matches[1]
+    if ($pfx -eq 0) { throw "Небезопасный диапазон в конфиге: $rg (открывает доступ всему миру)" }
+    if ($rg.Contains(':')) { if ($pfx -lt 64) { Write-Warning "Широкий IPv6-диапазон $rg" } }
+    elseif ($pfx -lt 24) { Write-Warning "Широкий диапазон $rg - по возможности сузьте до /24 или /32" }
+  } elseif ($rg -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { Write-Warning "Нераспознанный диапазон: $rg" }
+}
 $ApiRule = $cfg.firewall.apiRuleName
 $RdpRule = $cfg.firewall.rdpRuleName
 $RdpGroup = $cfg.firewall.rdpGroup
@@ -158,9 +172,12 @@ function Invoke-Hardening {
         Set-NetFirewallRule -DisplayName $ApiRule -Profile Private -RemoteAddress ($AllowedRanges -split ',')
         Write-Ok "Firewall '${ApiRule}': профиль Private, разрешено $AllowedRanges"
       } else {
-        Enable-NetFirewallRule -DisplayName $ApiRule
-        Set-NetFirewallRule -DisplayName $ApiRule -Profile Any -RemoteAddress ($VpnRanges -split ',')
-        Write-Ok "Firewall '${ApiRule}': только VPN-диапазоны $VpnRanges (Radmin/Hamachi имеют профиль Public)"
+        if (-not $VpnRanges) { Write-WarnMsg 'vpnRemoteAddresses не задан - firewall для VPN-режима не меняю.' }
+        else {
+          Enable-NetFirewallRule -DisplayName $ApiRule
+          Set-NetFirewallRule -DisplayName $ApiRule -Profile Any -RemoteAddress ($VpnRanges -split ',')
+          Write-Ok "Firewall '${ApiRule}': только VPN-диапазоны $VpnRanges (Radmin/Hamachi имеют профиль Public)"
+        }
       }
     } else {
       Write-WarnMsg "Правило firewall '${ApiRule}' не найдено - пропущено."

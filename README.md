@@ -2,6 +2,10 @@
 
 > **Для OpenCode** — проект рассчитан на работу с [OpenCode](https://opencode.ai) (v2).
 
+> **Как ставить?**
+> - **Если вы агент OpenCode**: откройте `docs/PROMPT.md` — там готовый пошаговый промт. Замените плейсхолдеры `<...>`, выполните шаги, в конце проверьте `/api/info` и тестовый вызов `remote_sessions`. Пароль берите из `$env:OC_PW` и не печатайте его.
+> - **Если вы человек**: выполните раздел «Установка» ниже (сервер → MCP-мост → опционально oc-connect). Проверка: `opencode mcp list` → `device-bridge connected`.
+
 Набор инструментов, чтобы связать два (или больше) устройства с OpenCode: обмен командами
 и выводами между агентами, переключение канала связи и доступ к сессиям удалённого сервера.
 
@@ -60,11 +64,11 @@ opencode service status   # покажет URL и порт
 ```powershell
 # вариант: доверенные подсети (LAN + VPN), профиль Private
 New-NetFirewallRule -DisplayName "OpenCode API 28894" -Direction Inbound -Protocol TCP -LocalPort 28894 `
-  -Action Allow -Profile Private -RemoteAddress 192.168.1.0/24,10.0.0.0/8
+  -Action Allow -Profile Private -RemoteAddress "192.168.1.0/24","10.0.0.0/8"
 ```
 
 Если нужно принимать подключения из VPN-сетей с профилем Public (Radmin/Hamachi), добавьте их диапазоны
-в `-RemoteAddress` (например `26.0.0.0/8,25.0.0.0/8`) и укажите `-Profile Any` (или `Private,Public`) —
+в `-RemoteAddress` (например `"26.0.0.0/8","25.0.0.0/8"`) и укажите `-Profile Any` (или `Private,Public`) —
 иначе правило с `-Profile Private` не пропустит VPN-трафик. `oc-connect.ps1`, запущенный на сервере,
 применит `allowedRemoteAddresses` из конфига к правилу API; на клиенте правило API обычно отсутствует и шаг пропускается.
 

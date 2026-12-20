@@ -1,4 +1,5 @@
-﻿<#
+﻿#Requires -Version 5.1
+<#
 .SYNOPSIS
   Мост к удалённому OpenCode-серверу по HTTP API (V2).
 
@@ -19,9 +20,10 @@
 .PARAMETER TimeoutSec Ожидание ответа агента (по умолчанию 300)
 
 .EXAMPLE
-  .\opencode-bridge.ps1 -Server http://192.168.1.10:28894 -Password "секрет" -List
-  .\opencode-bridge.ps1 -Server http://192.168.1.10:28894 -Password "секрет" -Send "Собери проект и покажи ошибки"
-  .\opencode-bridge.ps1 -Server http://192.168.1.10:28894 -Password "секрет" -Send "Продолжи" -Session ses_abc123
+  $env:OPENCODE_PASSWORD = "..."
+  .\opencode-bridge.ps1 -Server http://192.168.1.10:28894 -List
+  .\opencode-bridge.ps1 -Server http://192.168.1.10:28894 -Send "Собери проект и покажи ошибки"
+  .\opencode-bridge.ps1 -Server http://192.168.1.10:28894 -Send "Продолжи" -Session ses_abc123
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Server,
@@ -40,6 +42,7 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 if ($Server -notmatch '^https?://[^"\s\\]+$') { throw "Некорректный -Server URL: $Server" }
+if ($Server -match '^http://' -and $Server -notmatch '^http://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|2[56]\.)') { Write-Warning 'Basic-auth по HTTP на не-приватный адрес передаётся без шифрования' }
 if (-not $Password) { throw 'Нужен -Password или переменная окружения OPENCODE_PASSWORD' }
 $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:$Password"))
 $base = $Server.TrimEnd('/')
@@ -58,7 +61,7 @@ function Api([string]$Method, [string]$Path, $Body, [int]$Timeout = 60) {
     if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
     if ($code) {
       $hint = switch ($code) { 401 { ' (неверный пароль)' } 404 { ' (не найдено - проверьте ID)' } default { '' } }
-      throw "HTTP $code$hint : $($_.Exception.Message)"
+      throw "HTTP $code$hint"
     }
     throw
   }
@@ -110,6 +113,7 @@ if ($List) { Show-Sessions; return }
 if ($New) {
   $s = Api POST '/api/session' @{ title = $New }
   if (-not $s -or -not $s.data -or -not $s.data.id) { throw 'Сервер не вернул созданную сессию' }
+  if ($s.data.id -notmatch '^[A-Za-z0-9_-]+$') { throw 'Некорректный ID сессии от сервера' }
   "Created: $($s.data.id)  $($s.data.title)"
   return
 }
@@ -132,6 +136,7 @@ if ($Send) {
     $title = if ($Send.Length -gt 60) { $Send.Substring(0, 60) } else { $Send }
     $s = Api POST '/api/session' @{ title = $title }
     if (-not $s -or -not $s.data -or -not $s.data.id) { throw 'Сервер не вернул созданную сессию' }
+    if ($s.data.id -notmatch '^[A-Za-z0-9_-]+$') { throw 'Некорректный ID сессии от сервера' }
     $Session = $s.data.id
     "Session: $Session"
   }
@@ -144,7 +149,8 @@ if ($Send) {
   Api POST "/api/session/$Session/prompt" $body | Out-Null
   if ($NoRun) { 'Queued (agent not started).'; return }
   'Waiting for agent...'
-  try { Api POST "/api/experimental/session/$Session/wait" $null $TimeoutSec | Out-Null }
+  $remain = [Math]::Max(5, [int]($deadline - (Get-Date)).TotalSeconds)
+  try { Api POST "/api/experimental/session/$Session/wait" $null $remain | Out-Null }
   catch {
     if ($_.Exception.Message -match 'HTTP (401|403)') { throw }
     if ($_.Exception.Message -match 'HTTP 404') { Write-Warning 'wait недоступен (404) - опрашиваю сообщения' }
@@ -156,7 +162,8 @@ if ($Send) {
   $pollErr = $null
   do {
     try {
-      $resp = Api GET "/api/session/$Session/message?limit=10&order=desc&type=assistant"
+      $remain = [Math]::Max(5, [int]($deadline - (Get-Date)).TotalSeconds)
+      $resp = Api GET "/api/session/$Session/message?limit=10&order=desc&type=assistant" $null $remain
       $pollErr = $null
       foreach ($m in $resp.data) {
         if ($m.id -eq $beforeId) { break }
@@ -175,7 +182,8 @@ if ($Send) {
   $text = if ($last) { Get-Text $last } else { $null }
   "=== reply ($Session) ==="
   if ($last -and $last.finish -eq 'error' -and $last.error) {
-    '(агент завершился с ошибкой: ' + ($last.error | ConvertTo-Json -Compress -Depth 3) + ')'
+    $errText = (@($last.error) | ConvertTo-Json -Compress -Depth 3) -join ' '
+    "(агент завершился с ошибкой: $errText)"
   } elseif ($text) { $text } else { '(нет текстового ответа - смотрите -Messages)' }
   return
 }

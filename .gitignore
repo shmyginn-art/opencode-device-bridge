@@ -3,3 +3,6 @@ oc-connect.config.json
 *.log
 *.bak
 Microsoft/
+.env
+opencode.json
+service.json

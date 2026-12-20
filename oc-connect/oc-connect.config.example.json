@@ -11,8 +11,8 @@
     "private": "26.0.0.10",
     "hamachi": "25.0.0.10"
   },
-  "allowedRemoteAddresses": ["192.168.1.0/24", "26.0.0.0/8", "25.0.0.0/8"],
-  "vpnRemoteAddresses": ["26.0.0.0/8", "25.0.0.0/8"],
+  "allowedRemoteAddresses": ["192.168.1.0/24", "26.0.0.10/32", "25.0.0.10/32"],
+  "vpnRemoteAddresses": ["26.0.0.10/32", "25.0.0.10/32"],
   "firewall": {
     "apiRuleName": "OpenCode API 28894",
     "rdpRuleName": "RDP-TCP-3389-in",

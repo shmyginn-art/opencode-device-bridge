@@ -14,23 +14,40 @@ if (!BASE || !PASSWORD) {
   console.error("device-bridge: нужны REMOTE_OPENCODE_URL и REMOTE_OPENCODE_PASSWORD");
   process.exit(1);
 }
+if (!/^https?:\/\/[^@\s]+$/i.test(BASE)) {
+  console.error("device-bridge: REMOTE_OPENCODE_URL должен быть http(s):// без userinfo");
+  process.exit(1);
+}
+function isPrivateHost(u) {
+  try {
+    const h = new URL(u).hostname.replace(/^\[|\]$/g, "");
+    if (h === "localhost" || h === "::1") return true;
+    if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)) return true;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+    if (/^2[56]\./.test(h)) return true; // VPN-диапазоны Radmin/Hamachi
+    return false;
+  } catch { return false; }
+}
+if (/^http:\/\//i.test(BASE) && !isPrivateHost(BASE)) {
+  console.error("device-bridge: ВНИМАНИЕ - basic-auth по HTTP на не-приватный адрес передаётся без шифрования");
+}
 
 async function api(method, path, body, timeoutMs = 60000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res, text;
   try {
-    const res = await fetch(`${BASE}${path}`, {
+    res = await fetch(`${BASE}${path}`, {
       method,
       headers: {
         Authorization: AUTH,
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
+      redirect: "error",
       signal: ctrl.signal,
     });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 500)}`);
-    return text ? JSON.parse(text) : null;
+    text = await res.text();
   } catch (e) {
     if (e && e.name === "AbortError") {
       const err = new Error(`${method} ${path}: таймаут (${timeoutMs} мс)`);
@@ -43,6 +60,17 @@ async function api(method, path, body, timeoutMs = 60000) {
   } finally {
     clearTimeout(timer);
   }
+  if (!res.ok) {
+    // не пробрасываем тело ответа целиком - там могут быть данные сессии
+    let detail = "";
+    try {
+      const j = JSON.parse(text);
+      const d = j.message || (j.error && j.error.message) || "";
+      if (typeof d === "string") detail = d;
+    } catch { }
+    throw new Error(`HTTP ${res.status}${detail ? ": " + detail.slice(0, 200) : ""}`);
+  }
+  return text ? JSON.parse(text) : null;
 }
 
 function textOf(msg) {
@@ -81,9 +109,9 @@ server.tool(
   "remote_send",
   "Отправить задачу агенту на удалённом OpenCode и вернуть его ответ. Если session не указан — создаётся новая сессия.",
   {
-    prompt: z.string().trim().min(1).describe("Текст задачи"),
+    prompt: z.string().trim().min(1).max(200000).describe("Текст задачи"),
     session: z.string().optional().describe("ID существующей сессии (ses_...)"),
-    title: z.string().optional().describe("Заголовок новой сессии"),
+    title: z.string().max(200).optional().describe("Заголовок новой сессии"),
     wait: z.boolean().optional().describe("Ждать ответа агента (по умолчанию true)"),
     timeout_sec: z.number().int().positive().max(3600).optional().describe("Сколько ждать ответа (по умолчанию 300)"),
   },
